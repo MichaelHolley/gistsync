@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -22,17 +23,17 @@ func runLink(args []string) error {
 		return errors.New("link: expected a name and an optional path")
 	}
 
-	if err := gh.Preflight(); err != nil {
-		return fmt.Errorf("link: %w", err)
-	}
-
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("link: %w", err)
 	}
 
 	name := fs.Arg(0)
-	if name == "" {
+	picked := fs.NArg() == 0
+	if picked {
+		if err := gh.Preflight(context.Background()); err != nil {
+			return fmt.Errorf("link: %w", err)
+		}
 		name, err = pickRemote(cfg)
 		if err != nil {
 			return fmt.Errorf("link: %w", err)
@@ -62,6 +63,12 @@ func runLink(args []string) error {
 		return fmt.Errorf("link: %q is not tracked on this device — pass the local path: 'gistsync link %s <path>'", name, name)
 	}
 
+	if !picked {
+		if err := gh.Preflight(context.Background()); err != nil {
+			return fmt.Errorf("link: %w", err)
+		}
+	}
+
 	st, err := state.Load()
 	if err != nil {
 		return fmt.Errorf("link: %w", err)
@@ -75,15 +82,15 @@ func runLink(args []string) error {
 	}
 
 	var gist gh.Gist
-	err = spin("Fetching gist…", func() error {
-		id, err := gh.FindGistID(name)
+	err = spin("Fetching gist…", func(ctx context.Context) error {
+		id, err := gh.FindGistID(ctx, name)
 		if err != nil {
 			return err
 		}
 		if id == "" {
 			return fmt.Errorf("no gist described %q — %s was never pushed, so run 'gistsync push %s' on the device that has the file", gh.Description(name), name, name)
 		}
-		gist, err = gh.GetGist(id)
+		gist, err = gh.GetGist(ctx, id)
 		return err
 	})
 	if err != nil {
@@ -142,8 +149,8 @@ Compare them, then choose a winner:
 // pickRemote offers the gistsync gists not yet tracked on this device.
 func pickRemote(cfg *config.Config) (string, error) {
 	var gists []gh.Summary
-	err := spin("Listing gists…", func() (err error) {
-		gists, err = gh.ListGists()
+	err := spin("Listing gists…", func(ctx context.Context) (err error) {
+		gists, err = gh.ListGists(ctx)
 		return err
 	})
 	if err != nil {
