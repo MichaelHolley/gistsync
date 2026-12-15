@@ -13,6 +13,10 @@ go vet ./... && gofmt -l .
 ```
 
 ```bash
+go test ./...
+```
+
+```bash
 go run . version
 ```
 
