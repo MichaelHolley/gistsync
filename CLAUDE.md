@@ -42,6 +42,10 @@ A single-binary Go CLI that syncs individual text files between machines, one se
 
 Content moves byte-exact; `checkContent` in `add.go` rejects NUL bytes and invalid UTF-8 rather than mangling them.
 
+## Tests
+
+Tests cover core and critical code only — sync-state classification, refusals, content checks, flag parsing, file writes. Interactive prompts, spinners and other terminal UI are deliberately untested; don't add tests for them.
+
 ## Docs
 
 Update `README.md` and `CLAUDE.md` whenever behaviour changes — new command, new flag, changed state semantics, changed file layout. It is the only user-facing documentation.
