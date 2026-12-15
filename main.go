@@ -114,7 +114,7 @@ func flagsFirst(fs *flag.FlagSet, args []string) []string {
 		switch {
 		case arg == "--":
 			positional = append(positional, args[i+1:]...)
-			return append(flags, positional...)
+			return append(append(flags, "--"), positional...)
 		case strings.HasPrefix(arg, "-") && arg != "-":
 			flags = append(flags, arg)
 			if !strings.Contains(arg, "=") && takesValue(fs, arg) && i+1 < len(args) {
