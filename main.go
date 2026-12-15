@@ -30,6 +30,7 @@ Commands:
   pull <name> [--force]         write gist content to the local file
   version                       show the installed gistsync version
 
+On a terminal, a missing name or path is asked for interactively.
 Run 'gistsync <command> --help' for command-specific flags.
 `
 

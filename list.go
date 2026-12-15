@@ -53,7 +53,11 @@ func listRemote() error {
 	if err := gh.Preflight(); err != nil {
 		return fmt.Errorf("list: %w", err)
 	}
-	gists, err := gh.ListGists()
+	var gists []gh.Summary
+	err = spin("Listing gists…", func() (err error) {
+		gists, err = gh.ListGists()
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("list: %w", err)
 	}

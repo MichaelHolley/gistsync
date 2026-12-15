@@ -17,10 +17,10 @@ func runPull(args []string) error {
 	if err := parseFlags(fs, args, "Usage: gistsync pull <name> [--force]"); err != nil {
 		return err
 	}
-	if fs.NArg() != 1 {
-		return errors.New("pull: expected exactly one name")
+	name, err := nameArg("pull", fs.Args())
+	if err != nil {
+		return err
 	}
-	name := fs.Arg(0)
 
 	entry, err := trackedFile("pull", name)
 	if err != nil {
@@ -40,7 +40,11 @@ func runPull(args []string) error {
 		return fmt.Errorf("pull: %q has no gist yet — run 'gistsync link %s' to adopt an existing one, or 'gistsync push %s' to create it", name, name, name)
 	}
 
-	gist, err := gh.GetGist(record.GistID)
+	var gist gh.Gist
+	err = spin("Fetching gist…", func() (err error) {
+		gist, err = gh.GetGist(record.GistID)
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("pull: %w", err)
 	}
@@ -64,7 +68,9 @@ func runPull(args []string) error {
 			fmt.Printf("%s is already up to date with %s\n", entry.Path, gistURL(gist.ID))
 			return nil
 		case stateAhead, stateConflict:
-			return fmt.Errorf("pull: %w", refuse("pull", entry, record, s))
+			if err := override(refuse("pull", entry, record, s), "Overwrite your local file with the gist?"); err != nil {
+				return fmt.Errorf("pull: %w", err)
+			}
 		}
 	}
 

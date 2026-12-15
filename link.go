@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 
+	"charm.land/huh/v2"
+
 	"github.com/MichaelHolley/gistsync/internal/config"
 	"github.com/MichaelHolley/gistsync/internal/gh"
 	"github.com/MichaelHolley/gistsync/internal/state"
@@ -16,19 +18,31 @@ func runLink(args []string) error {
 	if err := parseFlags(fs, args, "Usage: gistsync link <name> [path]"); err != nil {
 		return err
 	}
-	if fs.NArg() < 1 || fs.NArg() > 2 {
+	if fs.NArg() > 2 || (fs.NArg() == 0 && !interactive) {
 		return errors.New("link: expected a name and an optional path")
 	}
-	name := fs.Arg(0)
+
+	if err := gh.Preflight(); err != nil {
+		return fmt.Errorf("link: %w", err)
+	}
 
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("link: %w", err)
 	}
+
+	name := fs.Arg(0)
+	if name == "" {
+		name, err = pickRemote(cfg)
+		if err != nil {
+			return fmt.Errorf("link: %w", err)
+		}
+	}
 	entry, tracked := cfg.Find(name)
 
 	path := entry.Path
-	if fs.NArg() == 2 {
+	switch {
+	case fs.NArg() == 2:
 		path, err = resolvePath(fs.Arg(1))
 		if err != nil {
 			return fmt.Errorf("link: %w", err)
@@ -39,12 +53,13 @@ func runLink(args []string) error {
 		if err := checkLinkable(path); err != nil {
 			return fmt.Errorf("link: %w", err)
 		}
-	} else if !tracked {
+	case !tracked && interactive:
+		path, err = askPath(fmt.Sprintf("Where should %s live on this device?", name), checkLinkable)
+		if err != nil {
+			return fmt.Errorf("link: %w", err)
+		}
+	case !tracked:
 		return fmt.Errorf("link: %q is not tracked on this device — pass the local path: 'gistsync link %s <path>'", name, name)
-	}
-
-	if err := gh.Preflight(); err != nil {
-		return fmt.Errorf("link: %w", err)
 	}
 
 	st, err := state.Load()
@@ -59,14 +74,18 @@ func runLink(args []string) error {
 		return nil
 	}
 
-	id, err := gh.FindGistID(name)
-	if err != nil {
-		return fmt.Errorf("link: %w", err)
-	}
-	if id == "" {
-		return fmt.Errorf("link: no gist described %q — %s was never pushed, so run 'gistsync push %s' on the device that has the file", gh.Description(name), name, name)
-	}
-	gist, err := gh.GetGist(id)
+	var gist gh.Gist
+	err = spin("Fetching gist…", func() error {
+		id, err := gh.FindGistID(name)
+		if err != nil {
+			return err
+		}
+		if id == "" {
+			return fmt.Errorf("no gist described %q — %s was never pushed, so run 'gistsync push %s' on the device that has the file", gh.Description(name), name, name)
+		}
+		gist, err = gh.GetGist(id)
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("link: %w", err)
 	}
@@ -118,6 +137,29 @@ Compare them, then choose a winner:
 `, path, path, gistURL(gist.ID), name, name)
 	}
 	return nil
+}
+
+// pickRemote offers the gistsync gists not yet tracked on this device.
+func pickRemote(cfg *config.Config) (string, error) {
+	var gists []gh.Summary
+	err := spin("Listing gists…", func() (err error) {
+		gists, err = gh.ListGists()
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+
+	var options []huh.Option[string]
+	for _, g := range gists {
+		if _, tracked := cfg.Find(g.Name); !tracked {
+			options = append(options, huh.NewOption(g.Name, g.Name))
+		}
+	}
+	if len(options) == 0 {
+		return "", errors.New("every gistsync gist on this account is already tracked here")
+	}
+	return pick("Which gist do you want to link?", options)
 }
 
 func trackLocally(cfg *config.Config, tracked bool, name, path string) error {
