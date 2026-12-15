@@ -1,9 +1,9 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"os"
 
@@ -18,10 +18,10 @@ func runPush(args []string) error {
 	if err := parseFlags(fs, args, "Usage: gistsync push <name> [--force]"); err != nil {
 		return err
 	}
-	if fs.NArg() != 1 {
-		return errors.New("push: expected exactly one name")
+	name, err := nameArg("push", fs.Args())
+	if err != nil {
+		return err
 	}
-	name := fs.Arg(0)
 
 	entry, err := trackedFile("push", name)
 	if err != nil {
@@ -36,7 +36,7 @@ func runPush(args []string) error {
 		return fmt.Errorf("push: %w", err)
 	}
 
-	if err := gh.Preflight(); err != nil {
+	if err := gh.Preflight(context.Background()); err != nil {
 		return fmt.Errorf("push: %w", err)
 	}
 
@@ -70,20 +70,32 @@ func runPush(args []string) error {
 }
 
 // pushContent returns a zero Gist when the gist already matches local content
-// and there is nothing to upload.
-func pushContent(entry config.File, record state.Record, content []byte, force bool) (gh.Gist, error) {
+// and there is nothing to upload. Each gh call gets its own spinner so the
+// override prompt never runs while one is on screen.
+func pushContent(entry config.File, record state.Record, content []byte, force bool) (gist gh.Gist, err error) {
 	if record.GistID == "" {
-		existing, err := gh.FindGistID(entry.Name)
+		var existing string
+		err = spin("Checking for an existing gist…", func(ctx context.Context) (err error) {
+			existing, err = gh.FindGistID(ctx, entry.Name)
+			return err
+		})
 		if err != nil {
 			return gh.Gist{}, err
 		}
 		if existing != "" {
 			return gh.Gist{}, fmt.Errorf("a gist for %q already exists (%s) — run 'gistsync link %s' to adopt it", entry.Name, gistURL(existing), entry.Name)
 		}
-		return gh.CreateGist(entry.Name, content)
+		err = spin("Creating gist…", func(ctx context.Context) (err error) {
+			gist, err = gh.CreateGist(ctx, entry.Name, content)
+			return err
+		})
+		return gist, err
 	}
 
-	gist, err := gh.GetGist(record.GistID)
+	err = spin("Fetching gist…", func(ctx context.Context) (err error) {
+		gist, err = gh.GetGist(ctx, record.GistID)
+		return err
+	})
 	if err != nil {
 		return gh.Gist{}, err
 	}
@@ -93,10 +105,17 @@ func pushContent(entry config.File, record state.Record, content []byte, force b
 		case stateClean:
 			return gh.Gist{}, nil
 		case stateBehind, stateConflict:
-			return gh.Gist{}, refuse("push", entry, record, s)
+			if err := override(refuse("push", entry, record, s), "Overwrite the gist with your local file?"); err != nil {
+				return gh.Gist{}, err
+			}
 		}
 	}
-	return gh.UpdateGist(record.GistID, entry.Name, content)
+
+	err = spin("Uploading…", func(ctx context.Context) (err error) {
+		gist, err = gh.UpdateGist(ctx, record.GistID, entry.Name, content)
+		return err
+	})
+	return gist, err
 }
 
 func hashContent(content []byte) string {

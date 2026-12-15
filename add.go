@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -19,15 +20,26 @@ func runAdd(args []string) error {
 	if err := parseFlags(fs, args, "Usage: gistsync add <path> [--name <name>]"); err != nil {
 		return err
 	}
-	if fs.NArg() != 1 {
+	if fs.NArg() > 1 || (fs.NArg() == 0 && !interactive) {
 		return errors.New("add: expected exactly one path")
 	}
 
-	path, err := resolvePath(fs.Arg(0))
+	var path string
+	var err error
+	if fs.NArg() == 1 {
+		path, err = resolvePath(fs.Arg(0))
+		if err == nil {
+			err = checkTrackable(path)
+		}
+	} else {
+		path, err = askPath("Which file do you want to track?", checkTrackable)
+	}
 	if err != nil {
 		return fmt.Errorf("add: %w", err)
 	}
-	if err := checkTrackable(path); err != nil {
+
+	cfg, err := config.Load()
+	if err != nil {
 		return fmt.Errorf("add: %w", err)
 	}
 
@@ -35,15 +47,17 @@ func runAdd(args []string) error {
 	derived := logicalName == ""
 	if derived {
 		logicalName = deriveName(path)
+		if _, taken := cfg.Find(logicalName); interactive && (logicalName == "" || taken) {
+			logicalName, err = askName(cfg, logicalName)
+			if err != nil {
+				return fmt.Errorf("add: %w", err)
+			}
+		}
 		if logicalName == "" {
 			return fmt.Errorf("add: cannot derive a name from %s — pass --name", path)
 		}
 	}
 
-	cfg, err := config.Load()
-	if err != nil {
-		return fmt.Errorf("add: %w", err)
-	}
 	if existing, ok := cfg.Find(logicalName); ok {
 		if derived {
 			return fmt.Errorf("add: name %q is already tracked (%s) — pass --name to choose a different logical name", logicalName, existing.Path)
@@ -51,10 +65,14 @@ func runAdd(args []string) error {
 		return fmt.Errorf("add: name %q is already tracked (%s)", logicalName, existing.Path)
 	}
 
-	if err := gh.Preflight(); err != nil {
+	if err := gh.Preflight(context.Background()); err != nil {
 		return fmt.Errorf("add: %w", err)
 	}
-	existing, err := gh.FindGistID(logicalName)
+	var existing string
+	err = spin("Checking for an existing gist…", func(ctx context.Context) (err error) {
+		existing, err = gh.FindGistID(ctx, logicalName)
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("add: %w", err)
 	}
@@ -70,6 +88,22 @@ func runAdd(args []string) error {
 	fmt.Printf("Tracking %s as %q\n", path, logicalName)
 	fmt.Printf("Run 'gistsync push %s' to create its gist.\n", logicalName)
 	return nil
+}
+
+func askName(cfg *config.Config, derived string) (string, error) {
+	title := fmt.Sprintf("%q is already tracked — choose another name", derived)
+	if derived == "" {
+		title = "Choose a name for this file"
+	}
+	return askInput(title, "name", func(s string) error {
+		if s == "" {
+			return errors.New("a name is required")
+		}
+		if existing, ok := cfg.Find(s); ok {
+			return fmt.Errorf("%q is already tracked (%s)", s, existing.Path)
+		}
+		return nil
+	})
 }
 
 // deriveName drops leading dots so ~/.vimrc becomes the logical name "vimrc".

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -63,20 +64,28 @@ func runStatus(args []string) error {
 		return nil
 	}
 
-	online := gh.Preflight() == nil
+	type row struct{ name, state, path string }
+	rows := make([]row, 0, len(cfg.Files))
+	online := false
+	err = spin("Checking files…", func(ctx context.Context) error {
+		online = gh.Preflight(ctx) == nil
+		for _, f := range cfg.Files {
+			rec, _ := st.Find(f.Name)
+			rows = append(rows, row{f.Name, describe(ctx, f, rec, online), f.Path})
+		}
+		return ctx.Err()
+	})
+	if err != nil {
+		return fmt.Errorf("status: %w", err)
+	}
 	if !online {
 		fmt.Fprintln(os.Stderr, "gistsync: GitHub is unreachable — showing local information only")
 	}
 
-	type row struct{ name, state, path string }
-	rows := make([]row, 0, len(cfg.Files))
 	nameW, stateW := utf8.RuneCountInString("NAME"), utf8.RuneCountInString("STATE")
-	for _, f := range cfg.Files {
-		rec, _ := st.Find(f.Name)
-		r := row{f.Name, describe(f, rec, online), f.Path}
+	for _, r := range rows {
 		nameW = max(nameW, utf8.RuneCountInString(r.name))
 		stateW = max(stateW, utf8.RuneCountInString(r.state))
-		rows = append(rows, r)
 	}
 
 	fmt.Printf("%-*s  %-*s  %s\n", nameW, "NAME", stateW, "STATE", "PATH")
@@ -115,7 +124,7 @@ func colorState(s string, width int) string {
 	return c + padded + "\x1b[0m"
 }
 
-func describe(f config.File, rec state.Record, online bool) string {
+func describe(ctx context.Context, f config.File, rec state.Record, online bool) string {
 	localHash, err := hashFile(f.Path)
 	if errors.Is(err, os.ErrNotExist) {
 		return string(stateMissing)
@@ -130,7 +139,7 @@ func describe(f config.File, rec state.Record, online bool) string {
 		return "remote unknown, " + localSummary(localHash, rec)
 	}
 
-	gist, err := gh.GetGist(rec.GistID)
+	gist, err := gh.GetGist(ctx, rec.GistID)
 	if err != nil {
 		return "remote unknown, " + localSummary(localHash, rec)
 	}

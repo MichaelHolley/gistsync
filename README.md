@@ -178,6 +178,9 @@ gistsync pull --force vimrc
 The first overwrites the gist with the local file, the second overwrites the local file with
 the gist. Look at both copies before you run either.
 
+On a terminal, `push` and `pull` ask instead of refusing: they show the same explanation and
+let you confirm the overwrite or cancel.
+
 To stop tracking a file here:
 
 ```bash
@@ -186,6 +189,18 @@ gistsync rm vimrc
 
 That untracks it locally and leaves both the file on disk and the gist on GitHub alone —
 delete the gist yourself on github.com if you want it gone.
+
+## Interactive prompts
+
+When both stdin and stdout are a terminal, gistsync fills in what you leave out:
+
+- `push`, `pull`, and `rm` without a name let you pick from the tracked files.
+- `add` without a path asks for one, and asks for a name when the derived one is taken.
+- `link` without a name lets you pick from the gistsync gists not tracked here, then asks
+  where the file should live.
+
+Network calls show a spinner on stderr. Pipes, redirects, and scripts never see a prompt —
+missing arguments are an error there, exactly as before.
 
 ## Where things live
 

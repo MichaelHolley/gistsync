@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 
 	"github.com/MichaelHolley/gistsync/internal/config"
@@ -13,10 +12,10 @@ func runRm(args []string) error {
 	if err := parseFlags(fs, args, "Usage: gistsync rm <name>"); err != nil {
 		return err
 	}
-	if fs.NArg() != 1 {
-		return errors.New("rm: expected exactly one name")
+	name, err := nameArg("rm", fs.Args())
+	if err != nil {
+		return err
 	}
-	name := fs.Arg(0)
 
 	cfg, err := config.Load()
 	if err != nil {

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"text/tabwriter"
@@ -50,10 +51,14 @@ func listRemote() error {
 	if err != nil {
 		return fmt.Errorf("list: %w", err)
 	}
-	if err := gh.Preflight(); err != nil {
+	if err := gh.Preflight(context.Background()); err != nil {
 		return fmt.Errorf("list: %w", err)
 	}
-	gists, err := gh.ListGists()
+	var gists []gh.Summary
+	err = spin("Listing gists…", func(ctx context.Context) (err error) {
+		gists, err = gh.ListGists(ctx)
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("list: %w", err)
 	}

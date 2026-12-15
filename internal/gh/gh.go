@@ -3,6 +3,7 @@ package gh
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os/exec"
@@ -48,11 +49,11 @@ func (g Gist) Version() string {
 
 // Preflight fails with an actionable message when gh cannot reach GitHub on
 // the user's behalf. Every networked command calls it first.
-func Preflight() error {
+func Preflight(ctx context.Context) error {
 	if _, err := exec.LookPath("gh"); err != nil {
 		return fmt.Errorf("the GitHub CLI ('gh') is not installed — see https://cli.github.com")
 	}
-	if _, err := run(nil, "auth", "status"); err != nil {
+	if _, err := run(ctx, nil, "auth", "status"); err != nil {
 		return fmt.Errorf("gh cannot reach GitHub as an authenticated user — run 'gh auth login' if you are not logged in\n%w", err)
 	}
 	return nil
@@ -60,8 +61,8 @@ func Preflight() error {
 
 // FindGistID returns the ID of the gist whose description is
 // gistsync:<name>, or an empty string when the user has no such gist.
-func FindGistID(name string) (string, error) {
-	out, err := run(nil, "api", "--paginate", "/gists?per_page=100",
+func FindGistID(ctx context.Context, name string) (string, error) {
+	out, err := run(ctx, nil, "api", "--paginate", "/gists?per_page=100",
 		"--jq", fmt.Sprintf(`.[] | select(.description == %q) | .id`, Description(name)))
 	if err != nil {
 		return "", err
@@ -80,8 +81,8 @@ type Summary struct {
 
 // ListGists returns every gist whose description carries the gistsync prefix,
 // sorted by logical name.
-func ListGists() ([]Summary, error) {
-	out, err := run(nil, "api", "--paginate", "/gists?per_page=100",
+func ListGists(ctx context.Context) ([]Summary, error) {
+	out, err := run(ctx, nil, "api", "--paginate", "/gists?per_page=100",
 		"--jq", fmt.Sprintf(`.[] | select(.description | startswith(%q)) | [.description, .id] | @tsv`, descriptionPrefix))
 	if err != nil {
 		return nil, err
@@ -102,24 +103,24 @@ func ListGists() ([]Summary, error) {
 	return summaries, nil
 }
 
-func GetGist(id string) (Gist, error) {
-	return apiGist(nil, "api", "/gists/"+id)
+func GetGist(ctx context.Context, id string) (Gist, error) {
+	return apiGist(ctx, nil, "api", "/gists/"+id)
 }
 
-func CreateGist(name string, content []byte) (Gist, error) {
+func CreateGist(ctx context.Context, name string, content []byte) (Gist, error) {
 	body, err := gistBody(name, content, Description(name))
 	if err != nil {
 		return Gist{}, err
 	}
-	return apiGist(body, "api", "-X", "POST", "/gists", "--input", "-")
+	return apiGist(ctx, body, "api", "-X", "POST", "/gists", "--input", "-")
 }
 
-func UpdateGist(id, name string, content []byte) (Gist, error) {
+func UpdateGist(ctx context.Context, id, name string, content []byte) (Gist, error) {
 	body, err := gistBody(name, content, "")
 	if err != nil {
 		return Gist{}, err
 	}
-	return apiGist(body, "api", "-X", "PATCH", "/gists/"+id, "--input", "-")
+	return apiGist(ctx, body, "api", "-X", "PATCH", "/gists/"+id, "--input", "-")
 }
 
 func gistBody(name string, content []byte, description string) ([]byte, error) {
@@ -135,8 +136,8 @@ func gistBody(name string, content []byte, description string) ([]byte, error) {
 	return json.Marshal(payload)
 }
 
-func apiGist(body []byte, args ...string) (Gist, error) {
-	out, err := run(body, args...)
+func apiGist(ctx context.Context, body []byte, args ...string) (Gist, error) {
+	out, err := run(ctx, body, args...)
 	if err != nil {
 		return Gist{}, err
 	}
@@ -147,8 +148,8 @@ func apiGist(body []byte, args ...string) (Gist, error) {
 	return g, nil
 }
 
-func run(stdin []byte, args ...string) ([]byte, error) {
-	cmd := exec.Command("gh", args...)
+func run(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
+	cmd := exec.CommandContext(ctx, "gh", args...)
 	if stdin != nil {
 		cmd.Stdin = bytes.NewReader(stdin)
 	}
