@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -35,7 +36,7 @@ func runPush(args []string) error {
 		return fmt.Errorf("push: %w", err)
 	}
 
-	if err := gh.Preflight(); err != nil {
+	if err := gh.Preflight(context.Background()); err != nil {
 		return fmt.Errorf("push: %w", err)
 	}
 
@@ -74,8 +75,8 @@ func runPush(args []string) error {
 func pushContent(entry config.File, record state.Record, content []byte, force bool) (gist gh.Gist, err error) {
 	if record.GistID == "" {
 		var existing string
-		err = spin("Checking for an existing gist…", func() (err error) {
-			existing, err = gh.FindGistID(entry.Name)
+		err = spin("Checking for an existing gist…", func(ctx context.Context) (err error) {
+			existing, err = gh.FindGistID(ctx, entry.Name)
 			return err
 		})
 		if err != nil {
@@ -84,15 +85,15 @@ func pushContent(entry config.File, record state.Record, content []byte, force b
 		if existing != "" {
 			return gh.Gist{}, fmt.Errorf("a gist for %q already exists (%s) — run 'gistsync link %s' to adopt it", entry.Name, gistURL(existing), entry.Name)
 		}
-		err = spin("Creating gist…", func() (err error) {
-			gist, err = gh.CreateGist(entry.Name, content)
+		err = spin("Creating gist…", func(ctx context.Context) (err error) {
+			gist, err = gh.CreateGist(ctx, entry.Name, content)
 			return err
 		})
 		return gist, err
 	}
 
-	err = spin("Fetching gist…", func() (err error) {
-		gist, err = gh.GetGist(record.GistID)
+	err = spin("Fetching gist…", func(ctx context.Context) (err error) {
+		gist, err = gh.GetGist(ctx, record.GistID)
 		return err
 	})
 	if err != nil {
@@ -110,8 +111,8 @@ func pushContent(entry config.File, record state.Record, content []byte, force b
 		}
 	}
 
-	err = spin("Uploading…", func() (err error) {
-		gist, err = gh.UpdateGist(record.GistID, entry.Name, content)
+	err = spin("Uploading…", func(ctx context.Context) (err error) {
+		gist, err = gh.UpdateGist(ctx, record.GistID, entry.Name, content)
 		return err
 	})
 	return gist, err

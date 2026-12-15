@@ -16,16 +16,33 @@ import (
 // keep the plain, flag-driven behaviour.
 var interactive = isTerminal(os.Stdin) && isTerminal(os.Stdout)
 
-// spin writes to stderr so stdout stays clean output.
-func spin(title string, action func() error) error {
+// spin runs action itself and waits for it: huh abandons its action on Ctrl-C, and gh would finish the write unseen.
+func spin(title string, action func(context.Context) error) error {
 	if !interactive {
-		return action()
+		return action(context.Background())
 	}
-	return spinner.New().
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- action(ctx)
+		cancel()
+	}()
+
+	spinErr := spinner.New().
 		Title(title).
 		WithOutput(os.Stderr).
-		ActionWithErr(func(context.Context) error { return action() }).
+		Context(ctx).
 		Run()
+	interrupted := ctx.Err() == nil
+	cancel()
+
+	err := <-done
+	if err != nil && interrupted && spinErr != nil {
+		return spinErr
+	}
+	return err
 }
 
 // nameArg returns the single positional name, or lets the user pick a tracked

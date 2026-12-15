@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -64,12 +65,12 @@ func runAdd(args []string) error {
 		return fmt.Errorf("add: name %q is already tracked (%s)", logicalName, existing.Path)
 	}
 
-	if err := gh.Preflight(); err != nil {
+	if err := gh.Preflight(context.Background()); err != nil {
 		return fmt.Errorf("add: %w", err)
 	}
 	var existing string
-	err = spin("Checking for an existing gist…", func() (err error) {
-		existing, err = gh.FindGistID(logicalName)
+	err = spin("Checking for an existing gist…", func(ctx context.Context) (err error) {
+		existing, err = gh.FindGistID(ctx, logicalName)
 		return err
 	})
 	if err != nil {

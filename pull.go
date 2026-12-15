@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -27,7 +28,7 @@ func runPull(args []string) error {
 		return err
 	}
 
-	if err := gh.Preflight(); err != nil {
+	if err := gh.Preflight(context.Background()); err != nil {
 		return fmt.Errorf("pull: %w", err)
 	}
 
@@ -41,8 +42,8 @@ func runPull(args []string) error {
 	}
 
 	var gist gh.Gist
-	err = spin("Fetching gist…", func() (err error) {
-		gist, err = gh.GetGist(record.GistID)
+	err = spin("Fetching gist…", func(ctx context.Context) (err error) {
+		gist, err = gh.GetGist(ctx, record.GistID)
 		return err
 	})
 	if err != nil {
