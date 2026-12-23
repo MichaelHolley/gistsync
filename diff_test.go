@@ -23,6 +23,8 @@ func TestCompareContent(t *testing.T) {
 		{"empty local", "", "a\n", "@@ -0,0 +1,1 @@\n+a\nTrailing newline differs: only the gist ends with one.\n"},
 		{"distant changes", "a\n1\n2\n3\n4\n5\n6\n7\nb\n", "x\n1\n2\n3\n4\n5\n6\n7\ny\n",
 			"@@ -1,4 +1,4 @@\n-a\n+x\n 1\n 2\n 3\n@@ -6,4 +6,4 @@\n 5\n 6\n 7\n-b\n+y\n"},
+		{"changes around repeated lines", "a\n1\n2\nb\n1\n2\nc\n", "x\n1\n2\ny\n1\n2\nz\n",
+			"@@ -1,7 +1,7 @@\n-a\n+x\n 1\n 2\n-b\n+y\n 1\n 2\n-c\n+z\n"},
 		{"crlf only", "a\r\nb\r\n", "a\nb\n",
 			sameText + "Line endings differ: the local file has CRLF, the gist has LF.\n"},
 		{"mixed on different lines", "a\r\nb\n", "a\nb\r\n",

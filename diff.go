@@ -15,6 +15,9 @@ import (
 
 const diffContext = 3
 
+// maxTableCells keeps the comparison table to a few MB.
+const maxTableCells = 1 << 20
+
 func runDiff(args []string) error {
 	fs := newFlagSet("diff")
 	if err := parseFlags(fs, args, "Usage: gistsync diff <name>"); err != nil {
@@ -164,7 +167,8 @@ type linePair struct{ a, b int }
 
 // matchLines is a patience diff: it pairs the common start and end, anchors on
 // lines that occur exactly once per side, and repeats between the anchors. That
-// stays fast on large files, where a full comparison table would not.
+// stays fast on large files, where a full comparison table would not. Ranges
+// without anchors use such a table if it is small enough, or else stay unpaired.
 func matchLines(a, b []textLine) []linePair {
 	var pairs []linePair
 
@@ -189,6 +193,10 @@ func matchLines(a, b []textLine) []linePair {
 				a0, b0 = p.a, p.b
 			}
 			match(a0, a1, b0, b1)
+		} else if (a1-a0)*(b1-b0) <= maxTableCells {
+			for _, p := range longestCommon(a[a0:a1], b[b0:b1]) {
+				pairs = append(pairs, linePair{a0 + p.a, b0 + p.b})
+			}
 		}
 
 		for i := range suffix {
@@ -197,6 +205,42 @@ func matchLines(a, b []textLine) []linePair {
 	}
 
 	match(0, len(a), 0, len(b))
+	return pairs
+}
+
+// longestCommon pairs as many equal lines as possible, using a table of
+// len(a)*len(b) cells.
+func longestCommon(a, b []textLine) []linePair {
+	if len(a) == 0 || len(b) == 0 {
+		return nil
+	}
+
+	// The cell at (i, j) is the most pairs possible between a[i:] and b[j:].
+	width := len(b) + 1
+	table := make([]int32, (len(a)+1)*width)
+	for i := len(a) - 1; i >= 0; i-- {
+		for j := len(b) - 1; j >= 0; j-- {
+			if a[i].text == b[j].text {
+				table[i*width+j] = table[(i+1)*width+j+1] + 1
+			} else {
+				table[i*width+j] = max(table[(i+1)*width+j], table[i*width+j+1])
+			}
+		}
+	}
+
+	var pairs []linePair
+	for i, j := 0, 0; i < len(a) && j < len(b); {
+		switch {
+		case a[i].text == b[j].text:
+			pairs = append(pairs, linePair{i, j})
+			i++
+			j++
+		case table[(i+1)*width+j] >= table[i*width+j+1]:
+			i++
+		default:
+			j++
+		}
+	}
 	return pairs
 }
 
