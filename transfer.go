@@ -19,6 +19,10 @@ func trackedFile(cmd, name string) (config.File, error) {
 	return entry, nil
 }
 
+func noGistError(cmd, name string) error {
+	return fmt.Errorf("%s: %q has no gist yet — run 'gistsync link %s' to adopt an existing one, or 'gistsync push %s' to create it", cmd, name, name, name)
+}
+
 // refuse explains a blocked transfer in the terms the user needs mid-task: what
 // diverged, where both copies live, and what each override actually does.
 func refuse(cmd string, entry config.File, rec state.Record, s syncState) error {
@@ -38,7 +42,8 @@ func refuse(cmd string, entry config.File, rec state.Record, s syncState) error 
   local: %s
   gist:  %s
 Compare them, then choose a winner:
+  gistsync diff %s           shows what differs, changes nothing
   gistsync push --force %s   local wins, overwrites the gist
   gistsync pull --force %s   remote wins, overwrites the local file`,
-		cmd, entry.Name, s, cause, entry.Path, gistURL(rec.GistID), entry.Name, entry.Name)
+		cmd, entry.Name, s, cause, entry.Path, gistURL(rec.GistID), entry.Name, entry.Name, entry.Name)
 }

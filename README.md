@@ -139,7 +139,8 @@ records the gist ID.
 - **identical** — it records the sync markers and you are `clean` immediately, no transfer.
 - **different** — it links anyway and prints both locations. Nothing has been overwritten,
   and the state is `conflict`: the two copies have no version in common, so `push` and
-  `pull` both refuse until you pick a winner with `--force`.
+  `pull` both refuse until you pick a winner with `--force`. `gistsync diff vimrc` shows
+  what differs.
 
 ## Everyday use
 
@@ -152,7 +153,7 @@ gistsync status
 | `clean`           | both sides match the last sync                     | nothing           |
 | `ahead`           | you edited locally                                 | `push`            |
 | `behind`          | the other machine pushed                           | `pull`            |
-| `conflict`        | both changed since the last sync, or the two copies never shared one | compare, then force one way |
+| `conflict`        | both changed since the last sync, or the two copies never shared one | `diff`, then force one way |
 | `never pushed`    | no gist yet for this name                          | `push` or `link`  |
 | `missing locally` | the configured path does not exist                 | `pull`            |
 
@@ -161,8 +162,19 @@ cyan `behind`, red `conflict`/`missing locally`, magenta `never pushed`. Set `NO
 the output to get plain text.
 
 Offline, `status` still works: it prints `remote unknown` per file and tells you whether the
-local copy changed. `push`, `pull`, `link`, and `add` need the network and fail loudly
+local copy changed. `diff`, `push`, `pull`, `link`, and `add` need the network and fail loudly
 without it, changing nothing.
+
+To see what differs between the local file and its gist:
+
+```bash
+gistsync diff vimrc
+```
+
+Lines marked `-` are only in the local file, lines marked `+` only in the gist. Differences in
+line endings (CRLF or LF) or the trailing newline are reported in a sentence below the lines.
+Control characters are shown as symbols, such as `␛` for escape. `diff` changes nothing on
+either side, needs no external diff tool, and exits 0 whether or not the sides differ.
 
 `push` refuses when you are `behind` or in `conflict`; `pull` refuses when you are `ahead` or
 in `conflict`. There is no merge — you pick a winner:
@@ -176,7 +188,7 @@ gistsync pull --force vimrc
 ```
 
 The first overwrites the gist with the local file, the second overwrites the local file with
-the gist. Look at both copies before you run either.
+the gist. Run `gistsync diff vimrc` before you run either.
 
 On a terminal, `push` and `pull` ask instead of refusing: they show the same explanation and
 let you confirm the overwrite or cancel.
@@ -194,7 +206,7 @@ delete the gist yourself on github.com if you want it gone.
 
 When both stdin and stdout are a terminal, gistsync fills in what you leave out:
 
-- `push`, `pull`, and `rm` without a name let you pick from the tracked files.
+- `diff`, `push`, `pull`, and `rm` without a name let you pick from the tracked files.
 - `add` without a path asks for one, and asks for a name when the derived one is taken.
 - `link` without a name lets you pick from the gistsync gists not tracked here, then asks
   where the file should live.

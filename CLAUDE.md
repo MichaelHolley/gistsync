@@ -28,7 +28,8 @@ goreleaser release --snapshot --clean
 
 A single-binary Go CLI that syncs individual text files between machines, one secret GitHub Gist per file. No daemon, no merge, no folder sync.
 
-- **Root package `main`** — one file per stateful command (`add.go`, `link.go`, `push.go`, `pull.go`, `status.go`, `list.go`, `rm.go`), dispatched from `run()` in `main.go`. The inline `version` command uses a release linker value or Go module build info. `transfer.go` holds the shared `trackedFile` lookup and the `refuse` error text used by both transfer commands.
+- **Root package `main`** — one file per stateful command (`add.go`, `link.go`, `diff.go`, `push.go`, `pull.go`, `status.go`, `list.go`, `rm.go`), dispatched from `run()` in `main.go`. The inline `version` command uses a release linker value or Go module build info. `transfer.go` holds the shared `trackedFile` lookup, the `noGistError` text and the `refuse` error text used by both transfer commands.
+- **`diff.go`** — read-only `diff` command with its own line diff, so no external tool is needed. Lines are compared without their terminators; `compareContent` reports CRLF/LF and trailing-newline differences as separate notes and returns an empty string only for byte-identical content.
 - **`prompt.go`** — every [huh](https://github.com/charmbracelet/huh) prompt and spinner, all gated on `interactive` (stdin and stdout are terminals) so non-TTY behaviour stays flag-driven. Never prompt inside a `spin` action: each gh call gets its own spinner and decisions happen between them.
 - **`internal/store`** — resolves `~/.gistsync/`, creates it, and provides `WriteFileAtomic` (temp file + rename) used for every write, including local file writes in `pull`.
 - **`internal/config`** — `config.toml`, written by `add` and `link` (hand-editable, never required). Maps a logical `name` to this machine's absolute `path`. Never synced between devices.
@@ -44,7 +45,7 @@ Content moves byte-exact; `checkContent` in `add.go` rejects NUL bytes and inval
 
 ## Tests
 
-Tests cover core and critical code only — sync-state classification, refusals, content checks, flag parsing, file writes. Interactive prompts, spinners and other terminal UI are deliberately untested; don't add tests for them.
+Tests cover core and critical code only — sync-state classification, refusals, content comparison, content checks, flag parsing, file writes. Interactive prompts, spinners and other terminal UI are deliberately untested; don't add tests for them.
 
 ## Docs
 

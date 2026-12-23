@@ -139,9 +139,10 @@ func runLink(args []string) error {
   local: %s
   gist:  %s
 Compare them, then choose a winner:
+  gistsync diff %s           shows what differs, changes nothing
   gistsync push --force %s   local wins, overwrites the gist
   gistsync pull --force %s   remote wins, overwrites the local file
-`, path, path, gistURL(gist.ID), name, name)
+`, path, path, gistURL(gist.ID), name, name, name)
 	}
 	return nil
 }
