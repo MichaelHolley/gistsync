@@ -27,7 +27,7 @@ func TestRefuseCause(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			msg := refuse("push", entry, tt.rec, tt.s).Error()
-			for _, want := range []string{tt.want, entry.Path, "gistsync push --force vimrc", "gistsync pull --force vimrc"} {
+			for _, want := range []string{tt.want, entry.Path, "gistsync diff vimrc", "gistsync push --force vimrc", "gistsync pull --force vimrc"} {
 				if !strings.Contains(msg, want) {
 					t.Errorf("message missing %q:\n%s", want, msg)
 				}

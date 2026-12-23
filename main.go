@@ -26,6 +26,7 @@ Commands:
   rm <name>                     stop tracking a file on this device
   status                        show clean / ahead / behind / conflict per file
   list [--remote]               show tracked files, or every gist on the account
+  diff <name>                   compare the local file with its gist
   push <name> [--force]         upload local file to its gist
   pull <name> [--force]         write gist content to the local file
   version                       show the installed gistsync version
@@ -92,6 +93,8 @@ func run(args []string) error {
 		return runList(args[1:])
 	case "rm":
 		return runRm(args[1:])
+	case "diff":
+		return runDiff(args[1:])
 	case "push":
 		return runPush(args[1:])
 	case "status":

@@ -38,7 +38,7 @@ func runPull(args []string) error {
 	}
 	record, _ := st.Find(name)
 	if record.GistID == "" {
-		return fmt.Errorf("pull: %q has no gist yet — run 'gistsync link %s' to adopt an existing one, or 'gistsync push %s' to create it", name, name, name)
+		return noGistError("pull", name)
 	}
 
 	var gist gh.Gist
